@@ -1,1 +1,1 @@
-Welcome to the youre-the-os wiki!
+Welcome to the *You're the OS!* wiki!
