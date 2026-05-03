@@ -86,7 +86,7 @@ This phase implements the new `Action` concept explicitly, and makes the changes
 
 This phase will implement a unified interface to access game objects' public state. The same interface will be used both by the game's UI and the future API.
 
-* The following attributes will be added to `SceneObject`:
+* The following attributes will be added to `GameObject`:
   * An abstract `state_dict` property that returns a dictionary describing the current public state of the object
   * An abstract `attr_dict` property that returns a dictionary containing public attributes of the object
     * The difference between `state_dict` and `attr_dict` is that `state_dict` changes throughout the object's life-cycle while `attr_dict` is static (ex: a process' `PID` is part of its `attr_dict`, not its `state_dict`). `attr_dict` provides "logical" identification for the object other than the `object_id`.
@@ -98,11 +98,37 @@ This phase will implement a unified interface to access game objects' public sta
   * The `draw` method will receive `state_dict` and `view_vars`
 * All scene objects will need to be updated to accommodate the changes described above.
   * In some cases, this will involve more important changes that will require more thorough design on a per-object basis. For example, `ProcessView` currently accesses `self._process.cpu.process_happiness_ms`, which will need to be addressed in the new architecture.
+* In the case of `Scene`, its `state_dict` and `attr_dict` dictionaries will probably be empty for now, but will be useful in the future to communicate scene metadata to the API (ex: current difficulty level).
+
+## Phase 4 - Serialization of Game State
+
+* `GameObject` needs a new `object_id` property that returns a unique identifier for the object. The value returned could probably be that of `id(self)`, but the actual implementation of `object_id` is irrelevant and the API should make no guarantee on the format or even the return type of `object_id`.
+* Add an abstract `serialize` method to `GameObject`. This method returns a dictionary.
+* `Scene`'s implementation of `serialize` should return a dictionary in the following format:
+
+```python
+{
+  "object_id": <object_id>,
+  "object_type": <classname>,
+  "attrs": <attrs_dict>,
+  "state": <state_dict>,
+  "available_actions": [<action_type_string>, ...]
+  "children": [<serialized_scene_object>, ...],
+}
+```
+
+* `SceneObject`'s implementation of `serialize` should return a dictionary in the same format, but with a `view_vars` key added.
+* `GameManager` needs to expose a `get_serialized_game_state` method. This method should return a dictionary in this format:
+
+```python
+{
+  "current_scene": <serialized_scene>
+}
+```
 
 ## Phase X
 
 ***This is currently unstructured and incomplete. Architecture changes that are not needed for previous phases were moved here.***
 
-* `GameObject` will have an `object_id` property that returns a unique identifier for the object. The value returned could probably be that of `id(self)`, but the actual implementation of `object_id` is irrelevant and the API should make no guarantee on the format or even the return type of `object_id`.
 * `GameObject` will also have:
   * A `propagate_action(target, type)` method. `target` is an object ID and `type` is a value from `action_types`. The method either calls `run_action` if the target is `self`, or `propagate_action` to each object in `children` if the target is another object. If the target is not `self` and the object has no child, the action is dropped. This allows to recursively propagate the action in the object tree until it reaches its target.
