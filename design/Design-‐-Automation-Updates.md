@@ -100,7 +100,7 @@ This phase will implement a unified interface to access game objects' public sta
 
 ## Phase X
 
-***This is currently unstructured and incomplete. Architecture changes that are not needed for previous phases are moved here.***
+***This is currently unstructured and incomplete. Architecture changes that are not needed for previous phases were moved here.***
 
 * `GameObject` will have an `object_id` property that returns a unique identifier for the object. The value returned could probably be that of `id(self)`, but the actual implementation of `object_id` is irrelevant and the API should make no guarantee on the format or even the return type of `object_id`.
 * `GameObject` will also have:
