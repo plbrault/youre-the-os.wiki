@@ -92,12 +92,11 @@ This phase will implement a unified interface to access game objects' public sta
 * `SceneObject` already has a `view_vars` property that exposes a dictionary containing extra information needed by the object's view. The current implementation for this property will remain as is.
 * The `Drawable` class will be renamed to `View` as it has no other use than defining a scene object's view.
 * The following changes will be made to views:
-  * The `draw` method will receive three new parameters:
-    * `state_dict`
-    * `attr_dict`
-    * `view_vars`
-  * All views will be refactored to not hold a reference to the corresponding scene object anymore. They will instead exclusively use the `state_dict`, `attr_dict` and `view_vars` dictionaries passed to the `draw` method to access any information they need about the scene object. In the future, this change will organically ensure that all information that is exposed to a human player will also be exposed to the API.
+  * All views will be refactored to not hold a reference to the corresponding scene object anymore. They will instead receive the `state_dict`, `attr_dict` `view_vars` dictionaries. In the future, this change will organically ensure that all information that is exposed to a human player will also be exposed to the API.
+  * The constructor will receive an `attr_dict` parameter
+  * The `draw` method will receive `state_dict` and `view_vars`
 * All scene objects will need to be updated to accommodate the changes described above.
+  * In some cases, this will involve more important changes that will require more thorough design on a per-object basis. For example, `ProcessView` currently accesses `self._process.cpu.process_happiness_ms`, which will need to be addressed in the new architecture.
 
 ## Phase X
 
