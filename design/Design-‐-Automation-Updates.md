@@ -81,13 +81,28 @@ This phase implements the new `Action` concept explicitly, and makes the changes
 * The `update` method of all scenes and scene objects will need to be changed to call `run_action` for every `input` that should trigger an action.
 * The `_process_script_actions` method of class `Stage` needs to be updated to call `run_action` instead of processing actions directly.
 
-## Phase 3 - Additions to New Architecture
+## Phase 3 - Public State and View Refactor
 
-***This is currently unstructured and incomplete. Architecture changes that are not needed for phases 1 and 2 were moved here.***
+This phase will implement a unified interface to access game objects' public state. The same interface will be used both by the game's UI and the future API.
+
+* The following attributes will be added to `GameObject`:
+  * An abstract `state_dict` property that returns a dictionary describing the current public state of the object
+  * An abstract `attr_dict` property that returns a dictionary containing public attributes of the object
+    * The difference between `state_dict` and `attr_dict` is that `state_dict` changes throughout the object's life-cycle while `attr_dict` is static (ex: a process' `PID` is part of its `attr_dict`, not its `state_dict`). `attr_dict` provides "logical" identification for the object other than the `object_id`.
+* `SceneObject` already has a `view_vars` property that exposes a dictionary containing extra information needed by the object's view. The current implementation for this property will remain as is.
+* The `Drawable` class will be renamed to `View` as it has no other use than defining a scene object's view.
+* The following changes will be made to views:
+  * The `draw` method will receive three new parameters:
+    * `state_dict`
+    * `attr_dict`
+    * `view_vars`
+  * All views will be refactored to not hold a reference to the corresponding scene object anymore. They will instead exclusively use the `state_dict`, `attr_dict` and `view_vars` dictionaries passed to the `draw` method to access any information they need about the scene object.
+* All scene objects will need to be updated to accommodate the changes described above.
+
+## Phase X
+
+***This is currently unstructured and incomplete. Architecture changes that are not needed for previous phases are moved here.***
 
 * `GameObject` will have an `object_id` property that returns a unique identifier for the object. The value returned could probably be that of `id(self)`, but the actual implementation of `object_id` is irrelevant and the API should make no guarantee on the format or even the return type of `object_id`.
 * `GameObject` will also have:
   * A `propagate_action(target, type)` method. `target` is an object ID and `type` is a value from `action_types`. The method either calls `run_action` if the target is `self`, or `propagate_action` to each object in `children` if the target is another object. If the target is not `self` and the object has no child, the action is dropped. This allows to recursively propagate the action in the object tree until it reaches its target.
-  * An abstract `state_dict` property that returns a dictionary describing the current public state of the object
-  * An abstract `attr_dict` property that returns a dictionary containing public attributes of the object
-    * The difference between `state_dict` and `attr_dict` is that `state_dict` changes throughout the object's life-cycle while `attr_dict` is static (ex: a process' `PID` is part of its `attr_dict`, not its `state_dict`). `attr_dict` provides "logical" identification for the object other than the `object_id`.
