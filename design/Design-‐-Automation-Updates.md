@@ -36,11 +36,7 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 * Automated actions and player actions sometimes take different paths in the code, which also complicates the use of automation for E2E testing.
 * Only the stage can be interacted with, so complete E2E testing through the automation system is not supported.
 
-## Phase 1 - Refactor of Current Architecture
-
-The changes described in this section will prepare the codebase for the implementation of the new automation API, but will not add any new feature and will not affect the current scripting system.
-
-### Inputs, Actions, Events and Notifications
+## Phase 1 - Terminology Change and New Class Hierarchy
 
 The codebase currently uses both the terms `actions` and `events` to refer to mouse and keyboard inputs. This creates ambiguities as the words `action` and `event` are also used for in-game concepts (ex: I/O events, I/O queue action, process state events, etc). Furthermore, the word `event` is used to refer both to events sent to `game_monitor` for the purpose of notifying the automation script about them, and to events sent by the automation script to perform actions in the game.
 
@@ -51,18 +47,14 @@ The new architecture will clearly differentiate between these concepts:
   * `GameEventType` will become `InputType`
   * Any use of the word `event` or `events` in the codebase to refer to player inputs will be changed to `input` or `inputs`
   * The `update` method of `Scene` will now have an `inputs` argument instead of `events`. Any subclass that currently renames this parameter to `player_actions` will change it to `inputs` instead.
-* `Action` will refer to any logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc). In the final architecture, there will be no distinction between human player actions and automated actions.
-  * An `input` with an effect on an object will generate an `action` instead of being processed directly.
+* `Action` will refer to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc). In the final architecture, there will be no distinction between human player actions and automated actions.
 * `Event` will refer either to an in-game event not necessarily triggered by the player (ex: I/O event, process termination, etc), or to internal state machine events (see [Process State Machine](./Design-‐-Process-State-Machine.md`)). The term `event` will need to always be prefixed by a context-appropriate term (ex: `io_event`, `state_event`).
 * `Notification` will replace `Event` to refer to information currently sent to `game_monitor`.
 
-### Other Engine Changes
+### Engine Refactor
 
 * A new abstract class called `GameObject` will be introduced. Both `Scene` and `SceneObject` will inherit from that class.
 * `Scene`'s `_scene_objects` and `SceneObject`'s `_children` will be unified into `GameObject`'s `_children` private attribute and `children` public property.
-* `GameObject` will also have:
-  * A `run_action(type)` abstract method
-  * An `action_types` abstract property that returns an `enum` of action types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
 
 ### Game Monitor
 
@@ -70,17 +62,27 @@ The new architecture will clearly differentiate between these concepts:
 
 ### Stage Scripting Methods
 
-* `_process_script_events` and `_get_script_events` will become `_process_script_actions` and `_get_script_actions`. `Notifications` will be sent to the script instead of `events`. Vocabulary used in the methods' code will be updated accordingly.
+* `_process_script_events` and `_get_script_events` will become `_process_script_actions` and `_call_script_scheduler`. `Notifications` will be sent to the script instead of `events`. Vocabulary used in the methods' code will be updated accordingly.
 
 No change will be made to the vocabulary currently used in `automation/api.py`, the word "event" can stay in use script-side as this does not impact the game's codebase.
 
-## Phase 2 - Additions to New Architecture
+## Phase 2 - New Action Architecture
 
-***This is currently unstructured and incomplete. Architecture changes that are not needed for Phase 1 were moved here.***
+* As defined in phase 1, `action` now refers to any logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc), while `input` describes a raw mouse or keyboard input.
+* This phase will refactor the game's architecture to implement the concept of actions more explicitly. In the new architecture, an `input` with an effect on an object will generate an `action` instead of being processed directly.
+* The following members will be added to `GameObject`:
+  * A `run_action(type)` abstract method
+  * An `action_types` abstract class property that returns an `enum` of action types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
+* All scenes and scene objects will have to implement the `run_action` method and the `action_types` property.
+* The `update` method of all scenes and scene objects will need to be changed to call `run_action` for every `input` that should trigger an action.
+
+## Phase 3 - Additions to New Architecture
+
+***This is currently unstructured and incomplete. Architecture changes that are not needed for phases 1 and 2 were moved here.***
 
 * `GameObject` will have an `object_id` property that returns a unique identifier for the object. The value returned could probably be that of `id(self)`, but the actual implementation of `object_id` is irrelevant and the API should make no guarantee on the format or even the return type of `object_id`.
 * `GameObject` will also have:
-  * A `propagate_action(target, type)` method that either calls `run_action` if the target is `self`, or `propagate_action` to each object in `children` if the target is another object.
+  * A `propagate_action(target, type)` method. `target` is an object ID and `type` is a value from `action_types`. The method either calls `run_action` if the target is `self`, or `propagate_action` to each object in `children` if the target is another object. If the target is not `self` and the object has no child, the action is dropped. This allows to recursively propagate the action in the object tree until it reaches its target.
   * An abstract `state_dict` property that returns a dictionary describing the current public state of the object
   * An abstract `attr_dict` property that returns a dictionary containing public attributes of the object
     * The difference between `state_dict` and `attr_dict` is that `state_dict` changes throughout the object's life-cycle while `attr_dict` is static (ex: a process' `PID` is part of its `attr_dict`, not its `state_dict`). `attr_dict` provides "logical" identification for the object other than the `object_id`.
