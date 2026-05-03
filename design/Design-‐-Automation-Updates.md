@@ -38,6 +38,8 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 
 ## Phase 1 - Terminology Change and New Class Hierarchy
 
+This phase will implement small changes that will make it easier to implement the new automation API later. The current scripting system will continue to work as is after this phase.
+
 The codebase currently uses both the terms `actions` and `events` to refer to mouse and keyboard inputs. This creates ambiguities as the words `action` and `event` are also used for in-game concepts (ex: I/O events, I/O queue action, process state events, etc). Furthermore, the word `event` is used to refer both to events sent to `game_monitor` for the purpose of notifying the automation script about them, and to events sent by the automation script to perform actions in the game.
 
 The new architecture will clearly differentiate between these concepts:
@@ -68,6 +70,8 @@ No change will be made to the vocabulary currently used in `automation/api.py`, 
 
 ## Phase 2 - New Action Architecture
 
+This phase implements the new `Action` concept explicitly, and makes the changes that are necessary to solve the problem of player actions and automated actions following two different paths.
+
 * As defined in phase 1, `action` now refers to any logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc), while `input` describes a raw mouse or keyboard input.
 * This phase will refactor the game's architecture to implement the concept of actions more explicitly. In the new architecture, an `input` with an effect on an object will generate an `action` instead of being processed directly.
 * The following members will be added to `GameObject`:
@@ -75,6 +79,7 @@ No change will be made to the vocabulary currently used in `automation/api.py`, 
   * An `action_types` abstract class property that returns an `enum` of action types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
 * All scenes and scene objects will have to implement the `run_action` method and the `action_types` property.
 * The `update` method of all scenes and scene objects will need to be changed to call `run_action` for every `input` that should trigger an action.
+* The `_process_script_actions` method of class `Stage` needs to be updated to call `run_action` instead of processing actions directly.
 
 ## Phase 3 - Additions to New Architecture
 
