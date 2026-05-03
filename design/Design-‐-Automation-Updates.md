@@ -77,6 +77,7 @@ This phase implements the new `Action` concept explicitly, and makes the changes
 * The following members will be added to `GameObject`:
   * A `run_action(type)` abstract method
   * An `action_types` abstract class property that returns an `enum` of action types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
+* These changes are made to `GameObject` instead of `SceneObjects`, as a scene can also define actions (ex: "show the in-game menu").
 * All scenes and scene objects will have to implement the `run_action` method and the `action_types` property.
 * The `update` method of all scenes and scene objects will need to be changed to call `run_action` for every `input` that should trigger an action.
 * The `_process_script_actions` method of class `Stage` needs to be updated to call `run_action` instead of processing actions directly.
@@ -85,7 +86,7 @@ This phase implements the new `Action` concept explicitly, and makes the changes
 
 This phase will implement a unified interface to access game objects' public state. The same interface will be used both by the game's UI and the future API.
 
-* The following attributes will be added to `GameObject`:
+* The following attributes will be added to `SceneObject`:
   * An abstract `state_dict` property that returns a dictionary describing the current public state of the object
   * An abstract `attr_dict` property that returns a dictionary containing public attributes of the object
     * The difference between `state_dict` and `attr_dict` is that `state_dict` changes throughout the object's life-cycle while `attr_dict` is static (ex: a process' `PID` is part of its `attr_dict`, not its `state_dict`). `attr_dict` provides "logical" identification for the object other than the `object_id`.
