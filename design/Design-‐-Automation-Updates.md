@@ -16,7 +16,7 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 
 * Implement a CLI that will allow an AI agent to play the game
 * Remove the need for the client to maintain its own representation of the game's state
-* Limit impacts on the automation code when implementing new features in the game
+* Limit impacts on the automation code when implementing new features in the game (new game features should require minimal changes to the automation system)
 * Make the automation system suitable for E2E tests
 
 ### Secondary Goals
@@ -26,6 +26,7 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
   * At least TCP and Websocket should be supported for transport, and it should be possible to implement other transport protocols in the future.
 * Make the API expose a text representation of the game interface and allow emulation of mouse and keyboard inputs.
 * Allow control of the whole game from the main menu, not just the stage.
+* Make automation also possible when running the game in a web browser.
 
 ## Current Limitations
 
