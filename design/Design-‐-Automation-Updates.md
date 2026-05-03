@@ -96,7 +96,7 @@ This phase will implement a unified interface to access game objects' public sta
     * `state_dict`
     * `attr_dict`
     * `view_vars`
-  * All views will be refactored to not hold a reference to the corresponding scene object anymore. They will instead exclusively use the `state_dict`, `attr_dict` and `view_vars` dictionaries passed to the `draw` method to access any information they need about the scene object.
+  * All views will be refactored to not hold a reference to the corresponding scene object anymore. They will instead exclusively use the `state_dict`, `attr_dict` and `view_vars` dictionaries passed to the `draw` method to access any information they need about the scene object. In the future, this change will organically ensure that all information that is exposed to a human player will also be exposed to the API.
 * All scene objects will need to be updated to accommodate the changes described above.
 
 ## Phase X
