@@ -24,7 +24,7 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 * Expose a direct API to control the game without using a script or a CLI.
   * The API implementation should be decoupled from the transport layer.
   * At least TCP and Websocket should be supported for transport, and it should be possible to implement other transport protocols in the future.
-* Make the API expose a text representation of the game interface and allow emulation of mouse and keyboard inputs.
+* Make the API expose a text representation of the game interface and allow emulation of mouse and keyboard inputs as a more "low-level" mode of interaction with the game. This would be complementary to the "high-level" mode of the API exposing logical state and allowing to run logical actions.
 * Allow control of the whole game from the main menu, not just the stage.
 * Make automation also possible when running the game in a web browser.
 
@@ -33,4 +33,5 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 * Stage code is tightly coupled to the automation system, which complicates maintenance as it increases the risk of breaking automation while making changes to the stage.
 * Automated actions are executed synchronously as part of the game loop, which would complicate the implementation of a CLI.
 * Automation script has to maintain its own representation of the game's state. This adds complexity and possibilities of bugs. It also makes automation-based E2E testing less reliable as it would test the automation client as much as the game itself.
+* Automated actions and player actions sometimes take different paths in the code, which also complicates the use of automation for E2E testing.
 * Only the stage can be interacted with, so complete E2E testing through the automation system is not supported.
