@@ -32,13 +32,13 @@ Each entry in the context stack consists of:
 
 **Push** (a modal is shown or a new scene starts):
 
-- A new entry is appended to the stack with the current global time as `start_time` and `paused_time` of 0
+- A new entry is appended to the stack with the global time passed to the method as `start_time` and `paused_time` of 0
 - The parent context is implicitly paused — its `paused_time` will be updated when the child context is popped
 
 **Pop** (a modal is closed):
 
 - The top entry is removed from the stack
-- The pause duration is calculated as: current_global_time − popped_entry.start_time
+- The pause duration is calculated as: global_time − popped_entry.start_time
 - The new top context's `paused_time` is incremented by this pause duration
 
 An important property: only local time for the **top** context is ever needed. Paused time for non-top contexts is updated lazily as a side effect when the context above them is popped. There is no need to proactively update `paused_time` for paused contexts.
@@ -55,19 +55,21 @@ The refactor preserves the following existing behaviors:
 
 ### SceneManager
 
-`SceneManager` becomes the authority on local time and context tracking.
+`SceneManager` becomes the authority on local time and context tracking, and takes over the orchestration responsibilities currently in `GameManager.step()`.
 
 New responsibilities:
 
 - Maintain the context stack
-- Provide `get_local_time()` which returns the local time for the current top context
-- Provide `push_context(context)` to add a new context to the stack
-- Provide `pop_context()` to remove the top context and update the new top's `paused_time`
-- Provide `reset_current_context_time()` to reset the top context's local time to 0 (used when a scene is reset)
-- Receive global time from `GameManager` via a `set_time(global_time)` method called at the start of each frame, so it never needs to call `pygame.time.get_ticks()` directly
-- Expose an `active_context` property returning the top context object
+- Provide `update(global_time, events)` which:
+  1. Determines the active context (top of stack)
+  2. Computes local time from global time
+  3. Calls `update(local_time, events)` on the active context
+  4. If the active context changed during the update (e.g., scene switch), updates the new active context with empty events
+- Provide `push_context(context, global_time)` to add a new context to the stack
+- Provide `pop_context(global_time)` to remove the top context and update the new top's `paused_time`
+- Provide `reset_current_context_time(global_time)` to reset the top context's local time to 0 (used when a scene is reset)
 
-The existing `start_scene` method will be updated to replace the current context stack with a single new entry for the scene, setting its `start_time` to the current global time and `paused_time` to 0.
+The existing `start_scene` method will be updated to accept a `global_time` parameter and replace the current context stack with a single new entry for the scene, setting its `start_time` to the provided global time and `paused_time` to 0.
 
 ### GameManager
 
@@ -81,20 +83,17 @@ The following fields and logic are removed:
 - `_last_adjusted_time` — no longer needed
 - `_get_adjusted_time()` — no longer needed
 
-The `step()` method is updated to:
+The `step()` method is removed entirely. Its responsibilities move to `SceneManager.update()`.
 
-1. Set global time on SceneManager via `set_time(pygame.time.get_ticks())`
-2. Obtain local time from SceneManager via `get_local_time()`
-3. Determine the active context via `scene_manager.active_context`
-4. Call `update(local_time, events)` on the active context
-
-The `play()` method is updated to set global time on SceneManager before calling `start_scene`, so that the scene's initial `start_time` is correctly set.
+`_main_loop` is updated to call `self._scene_manager.update(pygame.time.get_ticks(), events)` instead of `self.step(scene, events)`, then render the current scene.
 
 ### Scene
 
-- `show_modal()` calls `self.scene_manager.push_context(modal)` after the existing UI setup
-- `close_modal()` calls `self.scene_manager.pop_context()` before the existing UI cleanup, so that the pause duration is calculated while the modal is still the top context
-- `reset()` calls `self.scene_manager.reset_current_context_time()` if a scene manager is available (it may not be during unit tests)
+- `show_modal()` calls `self.scene_manager.push_context(modal, global_time)` after the existing UI setup
+- `close_modal()` calls `self.scene_manager.pop_context(global_time)` before the existing UI cleanup, so that the pause duration is calculated while the modal is still the top context
+- `reset()` calls `self.scene_manager.reset_current_context_time(global_time)` if a scene manager is available (it may not be during unit tests)
+
+Scene receives `current_time` in its `update()` method. When Scene methods need to interact with SceneManager for context operations, they pass this time value along.
 
 ### Stage and Game Logic
 
@@ -106,7 +105,7 @@ No changes required. The `close()` method continues to call `self.scene.close_mo
 
 ## Scene Reset with Local Time
 
-When `scene.reset()` is called (either directly or via `start_scene`), `reset_current_context_time()` is called, which resets the top context's `start_time` to the current global time and `paused_time` to 0. This makes local time restart from 0.
+When `scene.reset()` is called (either directly or via `start_scene`), `reset_current_context_time(global_time)` is called with the current global time, which resets the top context's `start_time` to that global time and `paused_time` to 0. This makes local time restart from 0.
 
 ## Scene Switching
 
@@ -116,7 +115,7 @@ When `start_scene()` is called (switching to a different scene), the context sta
 
 When a modal is shown:
 
-1. A new context is pushed onto the stack with `start_time` = current global time and `paused_time` = 0
+1. A new context is pushed onto the stack with `start_time` = the global time passed to `push_context()` and `paused_time` = 0
 2. The parent context (the scene or a future parent modal) is implicitly paused
 3. The modal receives local time starting at 0
 
@@ -124,7 +123,7 @@ When a modal is shown:
 
 When a modal is closed:
 
-1. The modal's `start_time` and the current global time are used to compute how long the modal was active
+1. The modal's `start_time` and the global time passed to `pop_context()` are used to compute how long the modal was active
 2. This duration is added to the parent context's `paused_time`
 3. The modal context is popped from the stack
 4. The parent context resumes with its local time continuing from where it left off
