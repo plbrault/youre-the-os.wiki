@@ -1,5 +1,7 @@
 # Local Time Refactor
 
+> Implemented by [#222](https://github.com/plbrault/youre-the-os/pull/222).
+
 ## Problem
 
 The `current_time` value passed to scenes and modals via their `update` method is derived from `pygame.time.get_ticks()`, which returns milliseconds since pygame was initialized. This is a global clock — it does not reset when a new scene starts, when a scene is reset, or when a modal is shown.
