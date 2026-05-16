@@ -56,7 +56,7 @@ The new architecture will clearly differentiate between these concepts:
 ### Engine Refactor
 
 * A new abstract class called `GameObject` will be introduced. Both `Scene` and `SceneObject` will inherit from that class.
-  * The initial definition of `GameObject` with its `update()` method is also specified in the [Local Time Refactor](./Design-‐-Local-Time-Refactor.md) design document. The implementation should coordinate with the requirements documented there.
+  * > Implemented by [#222](https://github.com/plbrault/youre-the-os/pull/222)
 * `Scene`'s `_scene_objects` and `SceneObject`'s `_children` will be unified into `GameObject`'s `_children` private attribute and `children` public property.
 
 ### Game Monitor
