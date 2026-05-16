@@ -14,15 +14,27 @@ More broadly, any game logic that relies on `current_time` being relative to the
 
 **Local time** — The time relative to the start of a context. A context is either a scene or a modal. Each context has its own local time that starts at 0 when the context becomes active. Local time does not advance while the context is paused (i.e. while a child context is on top of it).
 
-**Context** — A scene or modal that is currently active, paused, or on the context stack. The topmost context on the stack is the one that receives `update` calls; all others are paused.
+**Context** — A scene or modal that is currently active, paused, or on the context stack. The topmost context on the stack is the one that receives `update` calls; all others are paused. All contexts implement the `GameObject` interface.
 
-**Context stack** — An ordered list of contexts where the last entry is the currently active context. When only a scene is active, the stack contains one entry. When a modal is shown on top of a scene, the stack contains two entries. In the future, when multiple modals can be stacked, the stack will grow accordingly.
+## GameObject Interface
+
+A new abstract class `GameObject` will be introduced as a parent to both `Scene` and `SceneObject`. This class defines the common interface required for any object that can be a context on the context stack.
+
+**Interface:**
+- `update(current_time, events)` — abstract method that updates the object and its children
+
+Both `Scene` and `SceneObject` already implement this method, so the refactor primarily involves:
+1. Creating the `GameObject` ABC
+2. Making `Scene` and `SceneObject` inherit from `GameObject`
+3. Updating the context stack to hold `GameObject` references
+
+Note: `render()` is intentionally **not** part of this interface. While both `Scene` and `SceneObject` have render methods, their signatures differ (`Scene.render()` takes no arguments and uses `self.screen`, while `SceneObject.render(surface)` takes a surface argument).
 
 ## Context Stack Model
 
 Each entry in the context stack consists of:
 
-- A reference to the scene or modal object
+- A reference to the `GameObject` (scene or modal)
 - The global time at which this context became the top context
 - The accumulated time this context has been paused (i.e. had a child context on top of it)
 
