@@ -49,8 +49,10 @@ The new architecture will clearly differentiate between these concepts:
   * `GameEventType` will become `InputType`
   * Any use of the word `event` or `events` in the codebase to refer to player inputs will be changed to `input` or `inputs`
   * The `update` method of `Scene` will now have an `inputs` argument instead of `events`. Any subclass that currently renames this parameter to `player_actions` will change it to `inputs` instead.
-* `Action` will refer to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc). In the final architecture, there will be no distinction between human player actions and automated actions.
-* `Event` will refer either to an in-game event not necessarily triggered by the player (ex: I/O event, process termination, etc), or to internal state machine events (see [Process State Machine](./Design-‐-Process-State-Machine.md`)). The term `event` will need to always be prefixed by a context-appropriate term (ex: `io_event`, `state_event`).
+  * The source modules `engine/game_event.py` and `engine/game_event_type.py` will be renamed accordingly (ex: `engine/input.py` and `engine/input_type.py`).
+* `Command` will refer to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc). In the final architecture, there will be no distinction between human player commands and automated commands.
+  * The word `action` will no longer be a formal term of this architecture. Informal uses of that word already present in the codebase (ex: `PageMouseDragAction`, `wasted_action_count`, `handle_player_action`) are legacy vocabulary unrelated to the `Command` concept and may remain as is.
+* `Event` will refer either to an in-game event not necessarily triggered by the player (ex: I/O event, process termination, etc), or to internal state machine events (see [Process State Machine](./Design-‐-Process-State-Machine.md`)). The term `event` will need to always be prefixed by a context-appropriate term (ex: `io_event`, `state_event`). This includes unadorned internal occurrences: `IoQueue`'s `_event_count` and `_last_event_check_time` will become `_io_event_count` and `_last_io_event_check_time`, and the unprefixed `event` parameters of `Stage.apply_state_transition` and `Process.apply_state_transition` will become `state_event`.
 * `Notification` will replace `Event` to refer to information currently sent to `game_monitor`.
 
 ### Engine Refactor
@@ -62,33 +64,34 @@ The new architecture will clearly differentiate between these concepts:
 ### Game Monitor
 
 * The words `event` currently used in the game monitor will become `notification`, both for the module's public and private members.
+* The objects sent by the game monitor to automation scripts expose an `etype` attribute whose values come from the module's enum member names (ex: `PAGE_NEW`, `PROC_STARV`). These names, along with the other attribute names sent to scripts, are script-facing API and must not change in spelling, since scripts dispatch on them. The module's internal enum may be renamed `NotificationType`, provided its member names are unchanged.
 
 ### Stage Scripting Methods
 
-* `_process_script_events` and `_get_script_events` will become `_process_script_actions` and `_call_script_scheduler`. `Notifications` will be sent to the script instead of `events`. Vocabulary used in the methods' code will be updated accordingly.
+* `_process_script_events` and `_get_script_events` will become `_process_script_commands` and `_call_script_scheduler`. `Notifications` will be sent to the script instead of `events`. Vocabulary used in the methods' code will be updated accordingly.
 
 No change will be made to the vocabulary currently used in `automation/api.py`, the word "event" can stay in use script-side as this does not impact the game's codebase.
 
-## Phase 2 - New Action Architecture
+## Phase 2 - New Command Architecture
 
-This phase implements the new `Action` concept explicitly, and makes the changes that are necessary to solve the problem of player actions and automated actions following two different paths.
+This phase implements the new `Command` concept explicitly, and makes the changes that are necessary to solve the problem of player commands and automated commands following two different paths.
 
-* As defined in phase 1, `action` now refers to any logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc), while `input` describes a raw mouse or keyboard input.
-* This phase will refactor the game's architecture to implement the concept of actions explicitly, following the Command design pattern. Inputs will no longer directly trigger methods on scene objects: an `input` with an effect on an object will first *generate* an `Action`, which will then be executed against the object.
-* A new `Action` class will be introduced in the engine, symmetric to `Input`:
-  * An `Action` encapsulates a request as an object. It holds an `action_type`, drawn from the pattern-specific action type enum of the intended target object, and optional `properties`, mirroring the structure of `Input`.
-  * Actions whose variants are parameterized (ex: assigning a process to an efficient core) will carry their parameters in `properties` rather than defining one action type per variant.
+* As defined in phase 1, `command` now refers to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc), while `input` describes a raw mouse or keyboard input.
+* This phase will refactor the game's architecture to implement the concept of commands explicitly, following the Command design pattern. Inputs will no longer directly trigger methods on scene objects: an `input` with an effect on an object will first *generate* a `Command`, which will then be executed against the object.
+* A new `Command` class will be introduced in the engine, symmetric to `Input`:
+  * A `Command` encapsulates a request as an object. It holds a `command_type`, drawn from the pattern-specific command type enum of the intended target object, and optional `properties`, mirroring the structure of `Input`.
+  * Commands whose variants are parameterized (ex: assigning a process to an efficient core) will carry their parameters in `properties` rather than defining one command type per variant.
 * The following members will be added to `GameObject`:
-  * A `run_action(action)` abstract method that executes a requested action on the object:
-    * The method will be a thin dispatcher mapping the action's `action_type` to the object's existing behavior methods (ex: `use_cpu`, `yield_cpu`, `request_swap`, `handle_player_action`). No new game logic will be implemented inside `run_action` itself.
-    * The method will silently ignore actions that are not valid for the object's current state (ex: assigning an ended process to a CPU). This no-op semantics keeps invocation uniform for callers.
-  * An `action_types` abstract class property that returns an `enum` of action types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
-* Actions should represent logical intent rather than UI mechanics. In this phase, `Process` will keep a `TOGGLE_ON_CPU` action type as a convenience action matching the current toggle-on-click behavior; whether to split it into distinct `ASSIGN_TO_CPU` and `REMOVE_FROM_CPU` action types will be reconsidered when the public API is designed. The translation from a specific input (ex: left click, right click, drag) to the appropriate action is the responsibility of the object's `update` method.
-* These changes are made to `GameObject` instead of `SceneObjects`, as a scene can also define actions (ex: "show the in-game menu").
-* All scenes and scene objects will have to implement the `run_action` method and the `action_types` property.
-* The `update` method of all scenes and scene objects will need to be changed to construct an `Action` (translating raw inputs where necessary) and call `run_action` for every `input` that should trigger an action.
-* The `_process_script_actions` method of class `Stage` needs to be updated to construct `Action` objects from the actions returned by the script and forward them to `run_action`, instead of processing actions directly.
-* Two notes on the pattern's roles: in this phase, the receiver executes commands on itself, so no separate command object class exists; the invoker role is only introduced in Phase X with `propagate_action`, which routes an `Action` to the intended target in the object tree.
+  * A `run_command(command)` abstract method that executes a requested command on the object:
+    * The method will be a thin dispatcher mapping the command's `command_type` to the object's existing behavior methods (ex: `use_cpu`, `yield_cpu`, `request_swap`, `handle_player_action`). No new game logic will be implemented inside `run_command` itself.
+    * The method will silently ignore commands that are not valid for the object's current state (ex: assigning an ended process to a CPU). This no-op semantics keeps invocation uniform for callers.
+  * A `command_types` abstract class property that returns an `enum` of command types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
+* Commands should represent logical intent rather than UI mechanics. In this phase, `Process` will keep a `TOGGLE_ON_CPU` command type as a convenience command matching the current toggle-on-click behavior; whether to split it into distinct `ASSIGN_TO_CPU` and `REMOVE_FROM_CPU` command types will be reconsidered when the public API is designed. The translation from a specific input (ex: left click, right click, drag) to the appropriate command is the responsibility of the object's `update` method.
+* These changes are made to `GameObject` instead of `SceneObjects`, as a scene can also define commands (ex: "show the in-game menu").
+* All scenes and scene objects will have to implement the `run_command` method and the `command_types` property.
+* The `update` method of all scenes and scene objects will need to be changed to construct a `Command` (translating raw inputs where necessary) and call `run_command` for every `input` that should trigger a command.
+* The `_process_script_commands` method of class `Stage` needs to be updated to construct `Command` objects from the commands returned by the script and forward them to `run_command`, instead of processing commands directly.
+* Two notes on the pattern's roles: in this phase, the receiver executes commands on itself, so no separate command object class exists; the invoker role is only introduced in Phase X with `propagate_command`, which routes a `Command` to the intended target in the object tree.
 
 ## Phase 3 - Public State and View Refactor
 
@@ -120,12 +123,12 @@ This phase will implement a unified interface to access game objects' public sta
   "object_type": <classname>,
   "attrs": <attrs_dict>,
   "state": <state_dict>,
-  "available_actions": [<action_type_string>, ...]
+  "available_commands": [<command_type_string>, ...]
   "children": [<serialized_scene_object>, ...],
 }
 ```
 
-* Ideally, `available_actions` should reflect the validity of each action at the time of serialization (ex: a blocked process cannot be assigned to a CPU), so that an automation client can meaningfully choose among them.
+* Ideally, `available_commands` should reflect the validity of each command at the time of serialization (ex: a blocked process cannot be assigned to a CPU), so that an automation client can meaningfully choose among them.
 * `SceneObject`'s implementation of `serialize` should return a dictionary in the same format, but with a `view_vars` key added.
 * `GameManager` needs to expose a `get_serialized_game_state` method. This method should return a dictionary in this format:
 
@@ -140,4 +143,4 @@ This phase will implement a unified interface to access game objects' public sta
 ***This is currently unstructured and incomplete. Architecture changes that are not needed for previous phases were moved here.***
 
 * `GameObject` will also have:
-  * A `propagate_action(target, action)` method. `target` is an object ID and `action` is an `Action` object (defined in Phase 2). The method either calls `run_action` if the target is `self`, or `propagate_action` to each object in `children` if the target is another object. If the target is not `self` and the object has no child, the action is dropped. This allows to recursively propagate the action in the object tree until it reaches its target.
+  * A `propagate_command(target, command)` method. `target` is an object ID and `command` is a `Command` object (defined in Phase 2). The method either calls `run_command` if the target is `self`, or `propagate_command` to each object in `children` if the target is another object. If the target is not `self` and the object has no child, the command is dropped. This allows to recursively propagate the command in the object tree until it reaches its target.
