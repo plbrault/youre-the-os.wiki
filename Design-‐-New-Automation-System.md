@@ -38,28 +38,29 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 
 ## Phase 1 - Terminology Change and New Class Hierarchy
 
-This phase will implement small changes that will make it easier to implement the new automation API later. The current scripting system will continue to work as is after this phase.
+***Implemented.*** The current scripting system continues to work as is after this phase.
 
 The codebase currently uses both the terms `actions` and `events` to refer to mouse and keyboard inputs. This creates ambiguities as the words `action` and `event` are also used for in-game concepts (ex: I/O events, I/O queue action, process state events, etc). Furthermore, the word `event` is used to refer both to events sent to `game_monitor` for the purpose of notifying the automation script about them, and to events sent by the automation script to perform actions in the game.
 
 The new architecture will clearly differentiate between these concepts:
 
-* `Input` will be the exclusive term used to refer to mouse and keyboard inputs. This involves changes to the engine code:
-  * `GameEvent` will become `Input`
-  * `GameEventType` will become `InputType`
-  * Any use of the word `event` or `events` in the codebase to refer to player inputs will be changed to `input` or `inputs`
-  * The `update` method of `Scene` will now have an `inputs` argument instead of `events`. Any subclass that currently renames this parameter to `player_actions` will change it to `inputs` instead.
-  * The source modules `engine/game_event.py` and `engine/game_event_type.py` will be renamed accordingly (ex: `engine/input.py` and `engine/input_type.py`).
+* `PlayerInput` will be the exclusive term used to refer to mouse and keyboard inputs. This involves changes to the engine code:
+  * `GameEvent` will become `PlayerInput`
+  * `GameEventType` will become `PlayerInputType`
+  * Any use of the word `event` or `events` in the codebase to refer to player inputs will be changed to `player_input` or `player_inputs`
+  * The `update` method of `GameObject` will now have a `player_inputs` argument instead of `events`. Any subclass that currently renames this parameter to `player_actions` will change it to `player_inputs` instead.
+  * The source modules `engine/game_event.py` and `engine/game_event_type.py` will be renamed accordingly (`engine/player_input.py` and `engine/player_input_type.py`).
+* The `PlayerInput` name was chosen over the previously considered plain `Input` name so that individual items of an inputs collection can be named `player_input` without shadowing Python's built-in `input` (which pylint flags as `W0622`). The plural/singular pair `player_inputs`/`player_input` is used uniformly across the codebase: collection parameters are `player_inputs` and single items are `player_input`.
 * `Command` will refer to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc). In the final architecture, there will be no distinction between human player commands and automated commands.
   * The word `action` will no longer be a formal term of this architecture. Informal uses of that word already present in the codebase (ex: `PageMouseDragAction`, `wasted_action_count`, `handle_player_action`) are legacy vocabulary unrelated to the `Command` concept and may remain as is.
-* `Event` will refer either to an in-game event not necessarily triggered by the player (ex: I/O event, process termination, etc), or to internal state machine events (see [Process State Machine](./Design-‐-Process-State-Machine.md`)). The term `event` will need to always be prefixed by a context-appropriate term (ex: `io_event`, `state_event`). This includes unadorned internal occurrences: `IoQueue`'s `_event_count` and `_last_event_check_time` will become `_io_event_count` and `_last_io_event_check_time`, and the unprefixed `event` parameters of `Stage.apply_state_transition` and `Process.apply_state_transition` will become `state_event`.
-* `Notification` will replace `Event` to refer to information currently sent to `game_monitor`.
+* `Event` will refer either to an in-game event not necessarily triggered by the player (ex: I/O event, process termination, etc), or to internal state machine events (see [Process State Machine](./Design-‐-Process-State-Machine.md`)). The term `event` will need to always be prefixed by a context-appropriate term (ex: `io_event`, `state_event`). This includes unadorned internal occurrences: `IoQueue`'s `_event_count` and `_last_event_check_time` will become `_io_event_count` and `_last_io_event_check_time`, and the unprefixed `event` parameters of `Stage.apply_state_transition` and `Process.apply_state_transition` will become `state_event`. Other `IoQueue` members follow the same rule: the public `event_count` property is now `io_event_count`, and `wait_for_event` and `_handle_probabilistic_events` are now `wait_for_io_event` and `_handle_probabilistic_io_events`.
+* `Notification` will replace `Event` to refer to information currently sent to `game_monitor`. The module's public names are now `get_notifications` and `clear_notifications` (along with the `notify_*` functions), and its internal enum is renamed `NotificationType`.
 
 ### Engine Refactor
 
-* A new abstract class called `GameObject` will be introduced. Both `Scene` and `SceneObject` will inherit from that class.
+* A new abstract class called `GameObject` has been introduced. Both `Scene` and `SceneObject` inherit from that class.
   * > Implemented by [#222](https://github.com/plbrault/youre-the-os/pull/222)
-* `Scene`'s `_scene_objects` and `SceneObject`'s `_children` will be unified into `GameObject`'s `_children` private attribute and `children` public property.
+* `Scene`'s `_scene_objects` and `SceneObject`'s `_children` have been unified into `GameObject`'s `_children` private attribute and `children` public property.
 
 ### Game Monitor
 
@@ -76,20 +77,20 @@ No change will be made to the vocabulary currently used in `automation/api.py`, 
 
 This phase implements the new `Command` concept explicitly, and makes the changes that are necessary to solve the problem of player commands and automated commands following two different paths.
 
-* As defined in phase 1, `command` now refers to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc), while `input` describes a raw mouse or keyboard input.
-* This phase will refactor the game's architecture to implement the concept of commands explicitly, following the Command design pattern. Inputs will no longer directly trigger methods on scene objects: an `input` with an effect on an object will first *generate* a `Command`, which will then be executed against the object.
-* A new `Command` class will be introduced in the engine, symmetric to `Input`:
-  * A `Command` encapsulates a request as an object. It holds a `command_type`, drawn from the pattern-specific command type enum of the intended target object, and optional `properties`, mirroring the structure of `Input`.
+* As defined in phase 1, `command` now refers to a logical action that can be performed by the player (ex: assign a process to a CPU, swap a page, etc), while a `PlayerInput` describes a raw mouse or keyboard input.
+* This phase will refactor the game's architecture to implement the concept of commands explicitly, following the Command design pattern. Player inputs will no longer directly trigger methods on scene objects: a `player_input` with an effect on an object will first *generate* a `Command`, which will then be executed against the object.
+* A new `Command` class will be introduced in the engine, symmetric to `PlayerInput`:
+  * A `Command` encapsulates a request as an object. It holds a `command_type`, drawn from the pattern-specific command type enum of the intended target object, and optional `properties`, mirroring the structure of `PlayerInput`.
   * Commands whose variants are parameterized (ex: assigning a process to an efficient core) will carry their parameters in `properties` rather than defining one command type per variant.
 * The following members will be added to `GameObject`:
   * A `run_command(command)` abstract method that executes a requested command on the object:
     * The method will be a thin dispatcher mapping the command's `command_type` to the object's existing behavior methods (ex: `use_cpu`, `yield_cpu`, `request_swap`, `handle_player_action`). No new game logic will be implemented inside `run_command` itself.
     * The method will silently ignore commands that are not valid for the object's current state (ex: assigning an ended process to a CPU). This no-op semantics keeps invocation uniform for callers.
   * A `command_types` abstract class property that returns an `enum` of command types that are available for this object. The `enum` is specific to the subclass. Enum values should be strings that are identical to the enum names.
-* Commands should represent logical intent rather than UI mechanics. In this phase, `Process` will keep a `TOGGLE_ON_CPU` command type as a convenience command matching the current toggle-on-click behavior; whether to split it into distinct `ASSIGN_TO_CPU` and `REMOVE_FROM_CPU` command types will be reconsidered when the public API is designed. The translation from a specific input (ex: left click, right click, drag) to the appropriate command is the responsibility of the object's `update` method.
+* Commands should represent logical intent rather than UI mechanics. In this phase, `Process` will keep a `TOGGLE_ON_CPU` command type as a convenience command matching the current toggle-on-click behavior; whether to split it into distinct `ASSIGN_TO_CPU` and `REMOVE_FROM_CPU` command types will be reconsidered when the public API is designed. The translation from a specific player input (ex: left click, right click, drag) to the appropriate command is the responsibility of the object's `update` method.
 * These changes are made to `GameObject` instead of `SceneObjects`, as a scene can also define commands (ex: "show the in-game menu").
 * All scenes and scene objects will have to implement the `run_command` method and the `command_types` property.
-* The `update` method of all scenes and scene objects will need to be changed to construct a `Command` (translating raw inputs where necessary) and call `run_command` for every `input` that should trigger a command.
+* The `update` method of all scenes and scene objects will need to be changed to construct a `Command` (translating raw `player_inputs` where necessary) and call `run_command` for every `player_input` that should trigger a command.
 * The `_process_script_commands` method of class `Stage` needs to be updated to construct `Command` objects from the commands returned by the script and forward them to `run_command`, instead of processing commands directly.
 * Two notes on the pattern's roles: in this phase, the receiver executes commands on itself, so no separate command object class exists; the invoker role is only introduced in Phase X with `propagate_command`, which routes a `Command` to the intended target in the object tree.
 
