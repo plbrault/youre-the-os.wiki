@@ -38,7 +38,7 @@ Each frame, the stage and stage's scene objects notify the `game_monitor` module
 
 ## Phase 1 - Terminology Change and New Class Hierarchy
 
-***Implemented.*** The current scripting system continues to work as is after this phase.
+> Implemented by [#255](https://github.com/plbrault/youre-the-os/pull/255).
 
 The codebase currently uses both the terms `actions` and `events` to refer to mouse and keyboard inputs. This creates ambiguities as the words `action` and `event` are also used for in-game concepts (ex: I/O events, I/O queue action, process state events, etc). Furthermore, the word `event` is used to refer both to events sent to `game_monitor` for the purpose of notifying the automation script about them, and to events sent by the automation script to perform actions in the game.
 
